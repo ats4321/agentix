@@ -105,7 +105,51 @@ responses in a row, the raw output is surfaced to the user.
 
 > **Security note:** `run_python` and `shell` execute with agentix's own
 > privileges. There is no sandbox beyond the timeout and a tiny shell blocklist.
-> Only run agentix on tasks and models you trust.
+> Only run agentix on tasks and models you trust. See [Security](#security).
+
+## Security
+
+### Threat model
+
+agentix hands an LLM the ability to **run shell commands, execute Python, and
+read/write your filesystem** on the machine it runs on. That is the entire
+point of the project — but it means **the security boundary is you and the
+model you point it at**, not the code. Treat agentix like running a script an
+LLM wrote: fine on your own laptop for your own tasks; **not** safe to expose to
+untrusted input, run as root, or point at a jailbroken/malicious model.
+
+### By-design capabilities (not bugs)
+
+| Surface | Behavior | Why it's acceptable |
+|---------|----------|---------------------|
+| `shell` | Arbitrary commands via `subprocess(shell=True)` | Core feature of a local agent. |
+| `run_python` | Arbitrary Python, no sandbox (15s timeout only) | Documented; timeout is a liveness guard, not isolation. |
+| `read_file`/`write_file`/`list_dir` | Any path the user can access; no traversal restriction | Local single-user agent — full FS access is intended. |
+
+If you need isolation, run agentix inside a container/VM with a non-privileged
+user and a mounted work directory.
+
+### The shell blocklist is a guardrail, not a boundary
+
+`shell` blocks commands containing `rm -rf /`, `sudo`, or `mkfs`. This stops the
+most common accidental catastrophes (a model deciding to "clean up"), but it is
+**trivially bypassable** (`rm  -rf /` with extra spaces, `> /dev/sda`, encoded
+commands, etc.). Do not rely on it as a security control — rely on the sandbox
+you run agentix in.
+
+### What was hardened
+
+- **SQL:** all queries are parameterized — no injection via memory content.
+- **Embedding load:** memories are deserialized with `np.load(..., allow_pickle=False)`,
+  so a tampered `memory.db` blob cannot execute code when loaded.
+- **Web search:** requests go to fixed DuckDuckGo hosts with the query passed as
+  URL-encoded params — no SSRF and no query injection.
+- **Tool errors** are caught and returned to the model as observations, so a
+  failing/hostile tool call can't crash the loop or leak a traceback to stdout.
+
+### Reporting
+
+Found something? Open an issue (or a private advisory) on the repo.
 
 ## Memory
 

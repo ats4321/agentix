@@ -25,7 +25,8 @@ def _serialize(arr: np.ndarray) -> bytes:
 
 
 def _deserialize(blob: bytes) -> np.ndarray:
-    return np.load(io.BytesIO(blob))
+    # allow_pickle=False: a tampered DB blob must not be able to execute code on load.
+    return np.load(io.BytesIO(blob), allow_pickle=False)
 
 
 def cosine_similarity(a: np.ndarray, b: np.ndarray) -> float:
